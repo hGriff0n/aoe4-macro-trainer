@@ -40,7 +40,7 @@ local _ON_COMPLETE = { [_PENDING] = _RESEARCHED, [_IN_PROGRESS] = _RESEARCHED }
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
-local function IsInvalidEvent(event)
+local function _IsInvalidEvent(event)
     return event == nil or event.upgrade == nil or event.executer == nil
 end
 
@@ -104,7 +104,7 @@ local function _InitialStates(player, pbgs)
 end
 
 local function _ApplyEvent(event, transitions)
-    if IsInvalidEvent(event) then
+    if _IsInvalidEvent(event) then
         return
     end
 

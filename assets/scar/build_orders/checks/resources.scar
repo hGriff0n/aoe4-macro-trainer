@@ -15,7 +15,7 @@ local _COLLECT_RES_FORMAT_ID = 155
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
-local function GetResourceType(resource)
+local function _GetResourceType(resource)
     if resource == "food" then
         return RT_Food
     end
@@ -60,7 +60,7 @@ function BuildOrder_Check_Resources_Activate(obj, player)
     _bo_resources_data[obj.check.id] = {
         player = player,
         resource = payload.resource,
-        type = GetResourceType(payload.resource),
+        type = _GetResourceType(payload.resource),
         count = payload.count
     }
     return true

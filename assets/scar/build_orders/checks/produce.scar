@@ -25,7 +25,7 @@ local _SPAWN_ITEM_TYPES = { PITEM_Spawn }
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
-local function IsInvalidEvent(event)
+local function _IsInvalidEvent(event)
     return event == nil or event.player == nil or event.pbg == nil
 end
 
@@ -168,7 +168,7 @@ end
 
 function BuildOrder_Check_Produce_OnBuildItemComplete(event)
     print("[ProduceCheck] Received unit build event: " .. tostring(event))
-    if IsInvalidEvent(event) then
+    if _IsInvalidEvent(event) then
         return
     end
 
@@ -192,7 +192,7 @@ end
 -- Don't need to check built because a unit has to be queued first
 function BuildOrder_Check_Produce_OnEntityCommandIssued(event)
     print("[ProduceCheck] Received entity command event: " .. tostring(event))
-    if IsInvalidEvent(event) then
+    if _IsInvalidEvent(event) then
         return
     end
 

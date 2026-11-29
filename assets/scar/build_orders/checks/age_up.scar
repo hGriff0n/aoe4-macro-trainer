@@ -20,7 +20,7 @@ local _UPGRADE_ITEM_TYPES = { PITEM_Upgrade, PITEM_PlayerUpgrade }
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
-local function CheckUpgradeStarted(check_id)
+local function _CheckUpgradeStarted(check_id)
     print("[AgeUpCheck] Checking if player already aged up: check=" .. tostring(check_id))
 
     local state = _bo_ageup_data
@@ -46,7 +46,7 @@ local function CheckUpgradeStarted(check_id)
     return started
 end
 
-local function CheckConstructionStarted(check_id)
+local function _CheckConstructionStarted(check_id)
     print("[AgeUpCheck] Checking if player already aged up: check=" .. tostring(check_id))
 
     local state = _bo_ageup_data
@@ -66,7 +66,7 @@ local function CheckConstructionStarted(check_id)
     return found_landmark
 end
 
-local function switch_trigger(trigger, for_tech, for_build)
+local function _Switch(trigger, for_tech, for_build)
     if trigger == "upgrade" then
         return for_tech
     else
@@ -74,11 +74,11 @@ local function switch_trigger(trigger, for_tech, for_build)
     end
 end
 
-local function CheckAlreadyCompleted(check_id)
-    return switch_trigger(_bo_ageup_data.trigger, CheckUpgradeStarted, CheckConstructionStarted)(check_id)
+local function _CheckAlreadyCompleted(check_id)
+    return _Switch(_bo_ageup_data.trigger, _CheckUpgradeStarted, _CheckConstructionStarted)(check_id)
 end
 
-local function IsInvalidConstructionEvent(event)
+local function _IsInvalidConstructionEvent(event)
     return event == nil
         or event.player == nil
         or event.pbg == nil
@@ -86,7 +86,7 @@ local function IsInvalidConstructionEvent(event)
         or event.entity.EntityID == nil
 end
 
-local function IsInvalidUpgradeEvent(event)
+local function _IsInvalidUpgradeEvent(event)
     return event == nil
         or event.executer == nil
         or event.upgrade == nil
@@ -127,7 +127,7 @@ function BuildOrder_Check_AgeUp_Activate(obj, player)
 
     local check = obj.check
     local ids = check.payload.oneof or { check.payload.id }
-    local resolver = switch_trigger(check.payload.trigger, BP_GetUpgradeBlueprint, BP_GetEntityBlueprint)
+    local resolver = _Switch(check.payload.trigger, BP_GetUpgradeBlueprint, BP_GetEntityBlueprint)
     local pbgs = Mod_Pbg_ResolveAll(ids, resolver)
     if pbgs == nil or #pbgs == 0 then
         -- TODO: table.concat instead
@@ -143,14 +143,14 @@ function BuildOrder_Check_AgeUp_Activate(obj, player)
         resolver = resolver,
         player = player
     }
-    if CheckAlreadyCompleted(check.id) then
+    if _CheckAlreadyCompleted(check.id) then
         print("[AgeUpCheck] Already completed check=" .. tostring(check.id))
         BuildOrder_Objectives_MarkComplete(check.id, true)
         _bo_ageup_data = nil
         return true
     end
 
-    switch_trigger(
+    _Switch(
         _bo_ageup_data.trigger,
         function()
             Rule_AddGlobalEvent(BuildOrder_Check_AgeUp_OnUpgradeStart, GE_UpgradeStart)
@@ -168,7 +168,7 @@ function BuildOrder_Check_AgeUp_Deactivate(obj)
         return
     end
 
-    switch_trigger(
+    _Switch(
         _bo_ageup_data.trigger,
         function()
             Rule_RemoveGlobalEvent(BuildOrder_Check_AgeUp_OnUpgradeStart)
@@ -188,8 +188,8 @@ function BuildOrder_Check_AgeUp_GetText(obj)
     local payload = obj.check.payload
     local target = Mod_Pbg_JoinScreenNames(
         payload.oneof or { payload.id },
-        switch_trigger(payload.trigger, BP_GetUpgradeBlueprint, BP_GetEntityBlueprint),
-        switch_trigger(payload.trigger, BP_GetUpgradeUIInfo, BP_GetEntityUIInfo),
+        _Switch(payload.trigger, BP_GetUpgradeBlueprint, BP_GetEntityBlueprint),
+        _Switch(payload.trigger, BP_GetUpgradeUIInfo, BP_GetEntityUIInfo),
         "/"
     )
     if payload.location == nil then
@@ -210,7 +210,7 @@ function BuildOrder_Check_AgeUp_OnConstructionStart(event)
         return
     end
 
-    if IsInvalidConstructionEvent(event) or event.player ~= _bo_ageup_data.player then
+    if _IsInvalidConstructionEvent(event) or event.player ~= _bo_ageup_data.player then
         return
     end
 
@@ -230,7 +230,7 @@ function BuildOrder_Check_AgeUp_OnUpgradeStart(event)
         return
     end
 
-    if IsInvalidUpgradeEvent(event) or BoEvents_GetExecuterOwner(event) ~= _bo_ageup_data.player then
+    if _IsInvalidUpgradeEvent(event) or BoEvents_GetExecuterOwner(event) ~= _bo_ageup_data.player then
         return
     end
 

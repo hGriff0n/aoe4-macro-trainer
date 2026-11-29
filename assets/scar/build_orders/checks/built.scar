@@ -13,17 +13,18 @@ _bo_built_data = {
     buildings = {},
     event_registered = false
 }
-BUILD_MANY_FORMAT_ID = 160
+
+local _BUILD_MANY_FORMAT_ID = 160
 
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
-local function IsInvalidEvent(event)
+local function _IsInvalidEvent(event)
     return event == nil or event.player == nil or event.pbg == nil
         or event.entity == nil or event.entity.EntityID == nil
 end
 
-local function DeactivateCheck(check_id)
+local function _DeactivateCheck(check_id)
     if _bo_built_data.buildings[check_id] ~= nil then
         print("[BuiltCheck] Deleted check=" .. tostring(check_id))
         _bo_built_data.buildings[check_id] = nil
@@ -92,7 +93,7 @@ function BuildOrder_Check_Built_Activate(obj, player)
 end
 
 function BuildOrder_Check_Built_Deactivate(obj)
-    DeactivateCheck(obj.check.id)
+    _DeactivateCheck(obj.check.id)
 end
 
 function BuildOrder_Check_Built_GetText(obj)
@@ -101,14 +102,14 @@ function BuildOrder_Check_Built_GetText(obj)
         payload.oneof or { payload.id }, BP_GetEntityBlueprint, BP_GetEntityUIInfo, "/")
 
     return Loc_FormatText(
-        BoLoc_ModStringId(BUILD_MANY_FORMAT_ID), Loc_FormatInteger(payload.count or 1), building_name)
+        BoLoc_ModStringId(_BUILD_MANY_FORMAT_ID), Loc_FormatInteger(payload.count or 1), building_name)
 end
 
 -- We have one event handle active for all checks in a given step
 -- but we call activate/deactivate for each one
 function BuildOrder_Check_Built_OnConstructionComplete(event)
     print("[BuiltCheck] Received event: " .. tostring(event))
-    if IsInvalidEvent(event) then
+    if _IsInvalidEvent(event) then
         return
     end
 
@@ -122,7 +123,7 @@ function BuildOrder_Check_Built_OnConstructionComplete(event)
         if state.count == 0 then
             print("[BuiltCheck] Expected construction events seen. Marking " .. tostring(check_id) .. " complete")
             BuildOrder_Objectives_MarkComplete(check_id, true)
-            DeactivateCheck(check_id)
+            _DeactivateCheck(check_id)
         end
     end
 end
