@@ -20,7 +20,7 @@ steps: # a list of build order steps, the intention is for each build order to d
       # TODO: `no_collect: [ food, gold, stone, wood ]` (resources the player should not be collecting during this step) was dropped
       # because neither the compiler nor the runtime supported it. Re-add it if a build order needs it, though a hint may be enough
 
-    rallypoint: # TEMPORARY runtime behavior: descriptors auto-complete after confirming the engine supplied a human player. Target/resource detection is not yet implemented. The array shape remains reserved for TC construction order.
+    rallypoint: # One check per resource. Each is met while one of the player's TCs rallies to a node of that resource (resource read from the target blueprint name).
       - food/gold/stone/wood
 
     built: # An array of checks for "building constructed" events using the author IDs described above.

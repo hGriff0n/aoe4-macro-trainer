@@ -9,14 +9,107 @@ DynImport("utils/localization.scar")
 -----------------------------------------------------------------------
 -- Data
 -----------------------------------------------------------------------
-_bo_rallypoint_data = {}
+_bo_rallypoint_data = {
+    -- check_id -> { resource, player }
+    checks = {},
+    -- building entity id -> resource the building rallies to, or nil.
+    -- Rallies set while no check is active are missed, which is fine since
+    -- they aren't to a resource the build order cares about.
+    rallies = {},
+    event_registered = false
+}
 
 local _RALLYPOINT_FORMAT_ID = 158
+
+-- No getter returns a deposit's resource type, so classify by blueprint name.
+-- Matched in order against the start of the name.
+-- ponytail: name matching; add a prefix when a log shows an unlisted node.
+local _RESOURCE_PREFIXES = {
+    { "resource_gold", "gold" },
+    { "resource_stone", "stone" },
+    { "resource_food", "food" },           -- berry bushes
+    { "building_resource_farm", "food" },
+    { "gaia_", "food" },                   -- deer, boar, sheep and their carcasses
+}
+-- Matched anywhere in the name
+local _RESOURCE_SUBSTRINGS = {
+    { "orchard", "food" },                 -- resource_cifte_orchard_ott and kin
+    { "tree", "wood" },
+}
 
 -----------------------------------------------------------------------
 -- Private Implementation
 -----------------------------------------------------------------------
+local function _IsInvalidEvent(event)
+    return event == nil
+        or event.command ~= CMD_RallyPoint
+        or event.entity == nil
+        or event.target == nil
+end
 
+local function _ResourceFromBlueprintName(bp_name)
+    for _, entry in ipairs(_RESOURCE_PREFIXES) do
+        if bp_name:sub(1, #entry[1]) == entry[1] then
+            return entry[2]
+        end
+    end
+    for _, entry in ipairs(_RESOURCE_SUBSTRINGS) do
+        if bp_name:find(entry[1], 1, true) then
+            return entry[2]
+        end
+    end
+    return nil
+end
+
+-- The target is an entity (resource node), a squad (sheep, deer) or a position.
+-- A position never holds a resource.
+local function _GetTargetResource(target)
+    local entity = nil
+    if target.EntityID ~= nil then
+        entity = target
+    elseif target.SquadID ~= nil then
+        entity = Squad_GetFirstEntity(target)
+    end
+    if entity == nil then
+        return nil
+    end
+
+    local bp_name = BP_GetName(Entity_GetBlueprint(entity))
+    local resource = _ResourceFromBlueprintName(bp_name)
+    print("[RallyCheck] Rally target bp=" .. tostring(bp_name) .. " resource=" .. tostring(resource))
+    return resource
+end
+
+-- Finds a TC rallying to the check's resource that no other check has claimed
+local function _ClaimTownCenter(state, claimed)
+    for building_id, resource in pairs(_bo_rallypoint_data.rallies) do
+        if not claimed[building_id]
+            and resource == state.resource
+            and Entity_IsValid(building_id)
+            and Entity_GetPlayerOwner(Entity_FromID(building_id)) == state.player
+        then
+            claimed[building_id] = true
+            return true
+        end
+    end
+    return false
+end
+
+-- Each TC meets at most one check. A TC has one rally, so claiming greedily
+-- is enough. Checks go in id order so the same ones stay complete across updates.
+local function _UpdateChecks()
+    local check_ids = {}
+    for check_id in pairs(_bo_rallypoint_data.checks) do
+        check_ids[#check_ids + 1] = check_id
+    end
+    table.sort(check_ids, function(a, b) return tostring(a) < tostring(b) end)
+
+    local claimed = {}
+    for _, check_id in ipairs(check_ids) do
+        local met = _ClaimTownCenter(_bo_rallypoint_data.checks[check_id], claimed)
+        BuildOrder_Objectives_MarkComplete(check_id, met)
+    end
+end
 
 -----------------------------------------------------------------------
 -- Public Interface
@@ -28,7 +121,7 @@ function BuildOrder_Check_Rallypoint_Register()
         BuildOrder_Check_Rallypoint_Deactivate,
         BuildOrder_Check_Rallypoint_GetText,
         BuildOrder_Check_Rallypoint_Validate,
-        function() return true end -- For now, just autocomplete
+        nil
     )
 end
 
@@ -37,18 +130,50 @@ function BuildOrder_Check_Rallypoint_Validate(check)
     return t.resource ~= nil
 end
 
--- TODO: Implement rallypoint check. For now, just auto-complete
 function BuildOrder_Check_Rallypoint_Activate(obj, player)
-    obj.completed = true
-    print("[RallyCheck] Registered check=" .. tostring(obj.check.id))
+    if _bo_rallypoint_data.checks[obj.check.id] ~= nil then
+        return false
+    end
+
+    _bo_rallypoint_data.checks[obj.check.id] = {
+        resource = obj.check.payload.resource,
+        player = player,
+    }
+    -- Picks up rallies carried over from an earlier step. The objective isn't
+    -- created yet, so this only sets `obj.completed`.
+    _UpdateChecks()
+    print("[RallyCheck] Registered check=" .. tostring(obj.check.id)
+        .. " resource=" .. tostring(obj.check.payload.resource))
+
+    if not _bo_rallypoint_data.event_registered then
+        print("[RallyCheck] Adding event listener: check=" .. tostring(obj.check.id))
+        _bo_rallypoint_data.event_registered = true
+        Rule_AddGlobalEvent(
+            BuildOrder_Check_Rallypoint_OnEntityCommandIssued,
+            GE_EntityCommandIssued
+        )
+    end
     return true
 end
 
 function BuildOrder_Check_Rallypoint_Deactivate(obj)
+    if _bo_rallypoint_data.checks[obj.check.id] == nil then
+        return
+    end
+    print("[RallyCheck] Deleted check=" .. tostring(obj.check.id))
+    _bo_rallypoint_data.checks[obj.check.id] = nil
+
+    -- A single step can have multiple rallypoint checks
+    if next(_bo_rallypoint_data.checks) == nil
+        and _bo_rallypoint_data.event_registered
+    then
+        print("[RallyCheck] All checks deactivated, removing listener")
+        Rule_RemoveGlobalEvent(BuildOrder_Check_Rallypoint_OnEntityCommandIssued)
+        _bo_rallypoint_data.event_registered = false
+    end
 end
 
 function BuildOrder_Check_Rallypoint_GetText(obj)
-    print("Getting text for rallypoint check")
     return Loc_FormatText(BoLoc_ModStringId(_RALLYPOINT_FORMAT_ID),
         BoLoc_String(obj.check.payload.resource))
 end
@@ -56,3 +181,19 @@ end
 -----------------------------------------------------------------------
 -- Public Implementation
 -----------------------------------------------------------------------
+-- The check is met while the TC rallies to the resource, so a later rally
+-- elsewhere (including a plain position) un-completes it.
+function BuildOrder_Check_Rallypoint_OnEntityCommandIssued(event)
+    if _IsInvalidEvent(event) then
+        return
+    end
+    if not Entity_IsOfType(event.entity, "town_center") then
+        return
+    end
+
+    local building_id = Entity_GetID(event.entity)
+    local resource = _GetTargetResource(event.target)
+    print("[RallyCheck] Rally set building=" .. tostring(building_id) .. " resource=" .. tostring(resource))
+    _bo_rallypoint_data.rallies[building_id] = resource
+    _UpdateChecks()
+end
